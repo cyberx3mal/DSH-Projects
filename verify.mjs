@@ -185,6 +185,8 @@ const statuses = new Map([
 const useSessionStatus = selector => selector(statuses)
 
 const opened = { sessions: [], workspaces: [] }
+const created = []
+const workspaceCalls = []
 const effects = []
 const registrations = []
 let locale = 'ru'
@@ -208,6 +210,11 @@ const ctx = {
       registrations.push({ options, component })
       return () => {}
     },
+    entriesOfSlot(name) {
+      return registrations
+        .filter(entry => entry.options.name === name)
+        .map(entry => ({ options: entry.options, registrant: 'verify' }))
+    },
   },
   locale: {
     register(namespace, next) {
@@ -223,14 +230,54 @@ const ctx = {
       }
     },
   },
-  sessions: { list: sessions },
-  workspaces: { list: workspaces },
+  sessions: {
+    list: sessions,
+    search: async () => ({ ok: true, value: { items: [{ sessionId: 's-other', snippet: '…text match…' }], hasMore: false } }),
+    rename: async (id, title) => {
+      workspaceCalls.push(['renameSession', id, title])
+    },
+  },
+  workspaces: {
+    list: workspaces,
+    create: async request => {
+      created.push(request.path)
+      return { workspaceId: 'ws-new', path: request.path, title: 'new' }
+    },
+    rename: async (id, title) => {
+      workspaceCalls.push(['renameWorkspace', id, title])
+      return { workspaceId: id, title }
+    },
+    pinSession: async id => {
+      workspaceCalls.push(['pin', id])
+    },
+    unpinSession: async id => {
+      workspaceCalls.push(['unpin', id])
+    },
+    archiveSession: async id => {
+      workspaceCalls.push(['archive', id])
+    },
+    unarchiveSession: async id => {
+      workspaceCalls.push(['unarchive', id])
+    },
+    delete: async id => {
+      workspaceCalls.push(['delete', id])
+    },
+    insertBefore: async (id, beforeId) => {
+      workspaceCalls.push(['insertBefore', id, beforeId])
+    },
+    insertSessionBefore: async (workspaceId, sessionId, beforeSessionId) => {
+      workspaceCalls.push(['insertSessionBefore', workspaceId, sessionId, beforeSessionId])
+    },
+  },
   uiWorkspace: {
     openSession(id) {
       opened.sessions.push(id)
     },
     openWorkspace(id) {
       opened.workspaces.push(id)
+    },
+    async pickDirectory() {
+      return 'C:\\projects\\picked'
     },
   },
 }
@@ -271,26 +318,26 @@ check(Array.isArray(plugin.inject), 'plugin.inject should be an array')
 for (const service of ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace']) {
   check(plugin.inject.includes(service), `plugin.inject should declare ${service}`)
 }
-check(registrations.length === 3, 'the bundle should register the footer, settings section and settings icon, got ' + registrations.length)
-const footRegistration = registrations.find(entry => entry.options.name === 'sidebar.footer.action')
-const settingsRegistration = registrations.find(entry => entry.options.name === 'settings.section')
-const settingsIconRegistration = registrations.find(entry => entry.options.name === 'settings.section.icon')
-check(footRegistration !== undefined, 'a sidebar.footer.action registration is required')
-check(footRegistration?.options.id === 'projects-board-foot', 'footer action id mismatch')
-check(settingsRegistration !== undefined, 'a settings.section registration is required')
-check(settingsRegistration?.options.id === 'projects-board', 'settings section id mismatch')
-check(settingsRegistration?.options.label?.() === 'Проекты', 'settings section label should be localized')
-check(settingsIconRegistration?.options.id === 'projects-board', 'settings icon id mismatch')
+check(registrations.length === 5, 'the bundle should register both native row seats, the own browser and the panel settings section with its icon, got ' + registrations.length)
+const panelRegistration = registrations.find(entry => entry.options.id === 'projects-board-panel' && entry.options.name === 'settings.section')
+const panelIconRegistration = registrations.find(entry => entry.options.id === 'projects-board-panel' && entry.options.name === 'settings.section.icon')
+check(registrations.some(entry => entry.options.name === 'sidebar.footer.action') === false, 'the footer widget must stay unregistered')
+check(panelRegistration !== undefined, 'a panel settings.section registration is required')
+check(panelRegistration?.options.id === 'projects-board-panel', 'panel settings section id mismatch')
+check(panelIconRegistration?.options.id === 'projects-board-panel', 'panel settings icon id mismatch')
 check(registrations.some(entry => entry.options.name === 'main') === false, 'main panel must stay unregistered')
 check(registrations.some(entry => entry.options.name === 'sidebar.panellist') === false, 'sidebar.panellist must stay unregistered')
 
-const footProps = { ...footRegistration.options.inject(), useSessionStatus }
+const testApi = plugin.__test
+const footerTools = testApi.tools()
+const footComponent = testApi.footer
+const footProps = { ...footerTools, useSessionStatus }
 
 /* ---------- helpers ---------- */
 
 function renderFooter() {
   hookIndex = 0
-  return footRegistration.component({ ...footProps, wide: true })
+  return footComponent({ ...footProps, wide: true })
 }
 
 const mountFooter = () => {
@@ -367,7 +414,7 @@ check(sortButton?.props['aria-expanded'] === 'false', 'the sort menu should star
 sortButton.props.onClick()
 const openMenu = renderFooter()
 const menuItems = collectByClass(openMenu, 'dsb-menuItem')
-check(menuItems.length === 4, 'the sort menu should offer four modes, got ' + menuItems.length)
+check(menuItems.length === 5, 'the sort menu should offer five modes, got ' + menuItems.length)
 check(collectByClass(openMenu, 'dsb-footSort')[0].props['aria-expanded'] === 'true', 'the sort menu should report itself open')
 const byNameItem = menuItems.find(item => render(item).join('').includes('По названию'))
 check(byNameItem !== undefined, 'the sort menu should include the name mode')
@@ -507,7 +554,7 @@ statuses.set('s-done', { running: false, pendingInteraction: approvalRequest, co
 
 /* ---------- rail and empty install ---------- */
 
-check(footRegistration.component({ ...footProps, wide: false }) === null, 'footer widget should stay out of a narrow rail')
+check(footComponent({ ...footProps, wide: false }) === null, 'footer widget should stay out of a narrow rail')
 
 const emptySessions = createStore({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} })
 const emptyWorkspaces = createStore({ items: [], archivedSessionIds: [], pinnedSessionIds: [], state: 'ready', phase: 'ready', error: null })
@@ -523,43 +570,58 @@ const emptyCtx = {
     register: (options, component) => {
       emptyRegistrations.push({ options, component })
     },
+    entriesOfSlot: name =>
+      emptyRegistrations
+        .filter(entry => entry.options.name === name)
+        .map(entry => ({ options: entry.options, registrant: 'verify' })),
   },
 }
 const emptyPlugin = factory(localRequire)
 emptyPlugin.apply(emptyCtx)
-check(emptyRegistrations.length === 3, 'empty install should register the footer and the settings section, got ' + emptyRegistrations.length)
-const emptyFoot = emptyRegistrations.find(entry => entry.options.name === 'sidebar.footer.action')
-check(emptyFoot.component({ ...emptyFoot.options.inject(), useSessionStatus, wide: true }) === null, 'empty install must hide the footer widget')
+check(emptyRegistrations.length === 5, 'empty install should register the same entries, got ' + emptyRegistrations.length)
+const emptyTools = emptyPlugin.__test.tools()
+check(footComponent({ ...emptyTools, useSessionStatus, wide: true }) === null, 'empty install must hide the footer widget')
 
-/* ---------- settings section ---------- */
+/* ---------- panel settings section ---------- */
 
-const settingsProps = { ...settingsRegistration.options.inject() }
+check(panelRegistration !== undefined, 'a workspaces-panel settings section is required')
+check(panelRegistration?.options.label?.() === 'Панель пространств', 'panel settings label mismatch')
+const panelProps = { ...panelRegistration.options.inject() }
+const settingsProps = panelProps
 hookStates.length = 0
-const settingsElement = settingsRegistration.component({ ...settingsProps })
-const settingsText = text(settingsElement)
-for (const label of ['Виджет проектов', 'Сортировка', 'Счётчики', 'Видимые статусы', 'Непрочитанные завершения', 'Ошибки', 'Только активный нейтральный проект', 'Счётчик непрочитанных', 'Разрешать из виджета']) {
-  check(settingsText.includes(label), 'settings section should render ' + label)
+const panelElement = panelRegistration.component({ ...panelProps })
+const panelText = text(panelElement)
+for (const label of [
+  'Панель пространств',
+  'Свой список вместо штатного',
+  'Показывать архивные чаты',
+  'Фильтры',
+  'Сортировка',
+  'Плотность строк',
+  'Компактная',
+  'Разрешать из виджета',
+  'Держать развёрнутыми',
+]) {
+  check(panelText.includes(label), 'panel settings should render ' + label)
 }
-check(collectByClass(settingsElement, 'pws-seg').length === 2, 'settings should offer two segmented controls')
-check(collectByClass(settingsElement, 'pws-switch').length === 10, 'settings should offer ten switches, got ' + collectByClass(settingsElement, 'pws-switch').length)
-check(collectByClass(settingsElement, 'pws-reset').length === 1, 'settings should offer a reset action')
-const settingsSortItems = collectByClass(settingsElement, 'pws-segItem')
-const settingsByNameItem = settingsSortItems.find(item => String(item.children[0]) === 'По названию')
-check(settingsByNameItem !== undefined, 'settings should offer the name sort mode')
-settingsByNameItem.props.onClick()
-check(settingsProps.sort.getSnapshot() === 'name', 'settings sort choice should update the shared sort store')
-settingsProps.sort.set('state')
-const settingsSwitches = collectByClass(settingsElement, 'pws-switch')
-const accordionSwitch = settingsSwitches.find(button => button.props['aria-label'] === 'Только активный нейтральный проект')
-check(accordionSwitch !== undefined, 'settings should expose the accordion switch')
-accordionSwitch.props.onClick()
-check(settingsProps.prefs.getSnapshot().accordion === false, 'accordion switch should update preferences')
-settingsProps.prefs.update({ accordion: true })
-const finishedSwitch = settingsSwitches.find(button => button.props['aria-label'] === 'Завершены и прочитаны')
-const finishedBefore = settingsProps.visible.getSnapshot().finished
-finishedSwitch.props.onClick()
-check(settingsProps.visible.getSnapshot().finished === !finishedBefore, 'status switch should toggle visibility')
-settingsProps.visible.reset()
+check(collectByClass(panelElement, 'pws-switch').length === 10, 'panel settings should offer ten switches, got ' + collectByClass(panelElement, 'pws-switch').length)
+check(collectByClass(panelElement, 'pws-seg').length === 3, 'panel settings should offer three segmented controls')
+check(collectByClass(panelElement, 'pws-reset').length === 1, 'panel settings should offer a reset action')
+const panelByNameItem = collectByClass(panelElement, 'pws-segItem').find(item => String(item.children[0]) === 'По названию')
+check(panelByNameItem !== undefined, 'panel settings should offer the name sort mode')
+panelByNameItem.props.onClick()
+check(panelProps.sort.getSnapshot() === 'name', 'panel sort choice should update the shared sort store')
+panelProps.sort.set('state')
+const panelFinishedSwitch = collectByClass(panelElement, 'pws-switch').find(button => button.props['aria-label'] === 'Завершены и прочитаны')
+const panelFinishedBefore = panelProps.visible.getSnapshot().finished
+panelFinishedSwitch.props.onClick()
+check(panelProps.visible.getSnapshot().finished !== panelFinishedBefore, 'status switch should toggle visibility')
+panelProps.visible.reset()
+const compactItem = collectByClass(panelElement, 'pws-segItem').find(item => String(item.children[0]) === 'Компактная')
+check(compactItem !== undefined, 'panel settings should offer compact density')
+compactItem.props.onClick()
+check(panelProps.prefs.getSnapshot().density === 'compact', 'density choice should update preferences')
+panelProps.prefs.update({ density: 'normal' })
 
 /* ---------- sticky waiting/unread projects; manual rows stay ---------- */
 
@@ -600,6 +662,250 @@ const multiSecond = renderFooter()
 check(expandedStates(multiSecond).filter(Boolean).length === 3, 'with the accordion off, projects opened through their names should stay open')
 settingsProps.prefs.update({ accordion: true })
 
+/* ---------- native menu seats ---------- */
+
+const markRegistration = registrations.find(entry => entry.options.name === 'sidebar.session.row.trailing')
+const hoverRegistration = registrations.find(entry => entry.options.name === 'sidebar.session.row.hover')
+check(markRegistration !== undefined, 'a sidebar.session.row.trailing registration is required')
+check(markRegistration?.options.id === 'projects-board-mark', 'row mark id mismatch')
+check(hoverRegistration !== undefined, 'a sidebar.session.row.hover registration is required')
+check(hoverRegistration?.options.id === 'projects-board-hover', 'row hover id mismatch')
+
+const markProps = { ...markRegistration.options.inject(), useSessionStatus }
+statuses.set('s-loose', { running: false, failed: true })
+const failedMark = markRegistration.component({ ...markProps, sessionId: 's-loose' })
+check(failedMark !== null && String(failedMark.children[0]) === 'ошибка', 'a failed chat should show the error word in its row')
+const unreadMark = markRegistration.component({ ...markProps, sessionId: 's-other' })
+check(unreadMark !== null && String(unreadMark.children[0]) === 'новое', 'an unread chat should show the unread word')
+const runningMark = markRegistration.component({ ...markProps, sessionId: 's-run' })
+check(runningMark !== null && String(runningMark.children[0]) === 'работает', 'a running chat should show the running word')
+const attentionMark = markRegistration.component({ ...markProps, sessionId: 's-done' })
+check(attentionMark !== null && String(attentionMark.children[0]) === 'ждёт', 'a waiting chat should show the waiting word')
+const idleMark = markRegistration.component({ ...markProps, sessionId: 's-archived' })
+check(idleMark !== null && idleMark.props['data-tone'] === 'idle', 'an idle read chat should keep a small fallback marker')
+settingsProps.prefs.update({ menuMarks: false })
+check(markRegistration.component({ ...markProps, sessionId: 's-loose' }) === null, 'the state-word switch should hide it')
+settingsProps.prefs.update({ menuMarks: true })
+statuses.delete('s-loose')
+
+const hoverProps = { ...hoverRegistration.options.inject(), useSessionStatus }
+hookStates.length = 0
+const hoverElement = hoverRegistration.component({ ...hoverProps, sessionId: 's-done' })
+const rowAllowButton = collectByClass(hoverElement, 'dsb-hoverAllow')[0]
+check(rowAllowButton !== undefined, 'the row card should offer an allow action for a pending approval')
+check(text(hoverElement).includes('Разрешить один раз'), 'the row card should label the allow action')
+const answersBefore = approvalAnswers.length
+rowAllowButton.props.onClick()
+await Promise.resolve()
+check(
+  approvalAnswers.length === answersBefore + 1 && approvalAnswers[approvalAnswers.length - 1] === 'allowed-once',
+  'the row card allow action should answer the approval',
+)
+hookStates.length = 0
+check(hoverRegistration.component({ ...hoverProps, sessionId: 's-other' }) === null, 'a card without pending work or errors should stay empty')
+settingsProps.prefs.update({ menuApprovals: false })
+hookStates.length = 0
+check(
+  collectByClass(hoverRegistration.component({ ...hoverProps, sessionId: 's-done' }), 'dsb-hoverAllow').length === 0,
+  'the approvals switch should remove the card buttons',
+)
+settingsProps.prefs.update({ menuApprovals: true })
+
+/* ---------- own workspaces list ---------- */
+
+const browserEntry = registrations.find(entry => entry.options.name === 'sidebar.workspaces')
+check(browserEntry !== undefined, 'the own browser occupant should register by default')
+check(browserEntry?.options.priority === -1, 'our browser should sit below the shipped occupant priority')
+check(panelProps.slotReport.getSnapshot()?.active === true, 'the slot diagnostics should report our list as active')
+hookStates.length = 0
+const renderBrowser = () => {
+  hookIndex = 0
+  return browserEntry.component({ ...browserEntry.options.inject(), useSessionStatus, wide: true })
+}
+const browserElement = renderBrowser()
+check(text(browserElement).includes('Пространства'), 'the own browser should render its header')
+check(text(browserElement).includes('alpha'), 'the own browser should list workspaces')
+check(text(browserElement).includes('Fix the sidebar entry'), 'the own browser should list chats')
+check(collectByClass(browserElement, 'dsb-iconBtn').length === 4, 'the own browser should offer search, view, expand-all and add controls')
+check(collectByClass(browserElement, 'dsb-chip').length > 0, 'the own browser should offer status filter chips')
+const browserChats = collectByClass(browserElement, 'dsb-rowMain')
+check(browserChats.length > 0, 'the own browser should render clickable chats')
+check(collectByClass(browserElement, 'dsb-fold').length > 0, 'the own browser should offer workspace folding')
+const toneGroup = collectByClass(browserElement, 'dsb-group')[0]
+check(
+  typeof toneGroup?.props['data-tones'] === 'string' && toneGroup.props['data-tones'].includes('attention'),
+  'a workspace with a waiting chat should carry that tone',
+)
+check(collectByClass(browserElement, 'dsb-groupTone').length > 0, 'toned workspaces should render the colour bar')
+check(collectByClass(browserElement, 'dsb-pinMark').length > 0, 'a pinned chat should show its pin marker')
+collectByClass(browserElement, 'dsb-moreBtn')[0].props.onClick({ clientX: 20, clientY: 20 })
+const menuRender = renderBrowser()
+const deleteItem = collectByClass(menuRender, 'dsb-menuItem').find(item => String(item.children[0]) === 'Удалить пространство')
+check(deleteItem !== undefined, 'a workspace menu should offer deletion')
+deleteItem.props.onClick()
+const confirmRender = renderBrowser()
+const dangerButton = collectByClass(confirmRender, 'dsb-actDanger')[0]
+check(dangerButton !== undefined, 'deleting a workspace should ask for confirmation')
+dangerButton.props.onClick()
+await Promise.resolve()
+await Promise.resolve()
+check(
+  workspaceCalls.some(call => call[0] === 'delete' && call[1] === 'ws-a'),
+  'confirming deletion should call the workspace service',
+)
+const hoverRow = collectByClass(browserElement, 'dsb-row')[0]
+check(typeof hoverRow.props.onMouseEnter === 'function', 'chat rows should support a hover card')
+hoverRow.props.onMouseEnter({ clientX: 60, clientY: 90 })
+const hoverRender = renderBrowser()
+check(collectByClass(hoverRender, 'dsb-card').length === 1, 'hovering a chat should show its card')
+const hoverText = text(hoverRender)
+check(hoverText.includes('Проект') && hoverText.includes('Статус'), 'the hover card should show the project and the status')
+collectByClass(hoverRender, 'dsb-row')[0].props.onMouseLeave()
+const groupHeads = collectByClass(browserElement, 'dsb-groupHead')
+check(typeof groupHeads[0].props.onDragStart === 'function', 'workspaces should be draggable')
+groupHeads[1].props.onDragStart({ dataTransfer: { setData() {} } })
+groupHeads[0].props.onDragOver({ preventDefault() {} })
+groupHeads[0].props.onDrop({ preventDefault() {} })
+check(
+  workspaceCalls.some(call => call[0] === 'insertBefore' && call[1] === 'ws-b' && call[2] === 'ws-a'),
+  'dropping a workspace should reorder it on the host',
+)
+const srcOrder = JSON.parse(storage.get('projects-board:order'))
+check(srcOrder.workspaces[0] === 'ws-b', 'the manual workspace order should start with the moved workspace')
+check(browserEntry.options.inject().sort.getSnapshot() === 'manual', 'dragging should switch sorting to manual')
+const dragRows = collectByClass(browserElement, 'dsb-row')
+dragRows[0].props.onDragStart({ dataTransfer: { setData() {} } })
+dragRows[1].props.onDragOver({ preventDefault() {} })
+dragRows[1].props.onDrop({ preventDefault() {} })
+const sessionOrder = JSON.parse(storage.get('projects-board:order')).sessions['ws-a']
+check(Array.isArray(sessionOrder) && sessionOrder.length > 0, 'chat drag should save a per-workspace manual order')
+browserEntry.options.inject().sort.set('state')
+check(typeof browserEntry.options.inject().searchSessions === 'function', 'the panel should expose the host content search')
+check(collectByClass(browserElement, 'dsb-approval').length > 0, 'the panel should offer the approval banner')
+check(text(browserElement).includes('Generated the report'), 'the approval banner should name the waiting chat')
+const prefsRef = browserEntry.options.inject().prefs
+const unreadRows = collectByClass(browserElement, 'dsb-row').filter(row => row.props['data-tone'] === 'unread')
+check(unreadRows.length > 0, 'an unread chat row should carry the unread tone for its bold title')
+const panelApprovalAnswers = approvalAnswers.length
+collectByClass(browserElement, 'dsb-approvalAllow')[0].props.onClick()
+await Promise.resolve()
+await Promise.resolve()
+check(approvalAnswers.length === panelApprovalAnswers + 1, 'the panel approval banner should answer the request')
+const expandAllButton = collectByClass(browserElement, 'dsb-iconBtn')[2]
+expandAllButton.props.onClick()
+check(prefsRef.getSnapshot().expanded['ws-a'] === true, 'expand-all should expand every workspace')
+prefsRef.update({ expanded: {} })
+const addButton = collectByClass(browserElement, 'dsb-iconBtn')[3]
+addButton.props.onClick()
+await Promise.resolve()
+await Promise.resolve()
+check(created.includes('C:\\projects\\picked'), 'adding a workspace should use the directory picker result')
+check(opened.workspaces.includes('ws-new'), 'a created workspace should be opened')
+const browserPrefs = browserEntry.options.inject().prefs
+collectByClass(browserElement, 'dsb-fold')[0].props.onClick()
+check(browserPrefs.getSnapshot().expanded['ws-a'] === false, 'clicking a workspace chevron should collapse it')
+if (!text(renderBrowser()).includes('назад')) failures.push('a collapsed workspace should show the last activity date')
+browserPrefs.update({ expanded: {} })
+const viewButton = collectByClass(browserElement, 'dsb-iconBtn')[1]
+viewButton.props.onClick({ clientX: 40, clientY: 30 })
+const menuText = text(renderBrowser())
+check(menuText.includes('Фильтры'), 'the view menu should show the filter section')
+check(menuText.includes('Период'), 'the view menu should show the period section')
+check(menuText.includes('Все'), 'the view menu should offer the all-time period')
+check(menuText.includes('30 дней'), 'the view menu should offer the thirty-day period')
+const openedByGroup = opened.sessions.length
+collectByClass(browserElement, 'dsb-groupOpen')[0].props.onClick()
+check(opened.sessions.length === openedByGroup + 1, 'clicking a workspace should open its most recent chat')
+
+const markOpen = id => {
+  const current = sessions.getSnapshot()
+  const byId = {}
+  for (const [key, row] of Object.entries(current.byId)) byId[key] = { ...row, retainedBy: {} }
+  byId[id] = { ...byId[id], retainedBy: { mainView: 1 } }
+  sessions.set({ ...current, byId })
+}
+browserPrefs.update({ expanded: {} })
+markOpen('s-run')
+collectByClass(renderBrowser(), 'dsb-groupOpen')[2].props.onClick()
+markOpen('s-loose')
+check(text(renderBrowser()).includes('Loose session'), 'selecting a collapsed workspace should expand it while active')
+markOpen('s-run')
+check(!text(renderBrowser()).includes('Loose session'), 'a workspace expanded only by selection should collapse after switching')
+browserPrefs.update({ expanded: { loose: true } })
+markOpen('s-run')
+check(text(renderBrowser()).includes('Loose session'), 'a manually expanded workspace must stay expanded after switching')
+browserPrefs.update({ expanded: { loose: false } })
+check(!text(renderBrowser()).includes('Loose session'), 'a manually collapsed workspace should stay collapsed')
+collectByClass(renderBrowser(), 'dsb-groupOpen')[2].props.onClick()
+markOpen('s-loose')
+check(text(renderBrowser()).includes('Loose session'), 'clicking a manually collapsed workspace should expand it')
+browserPrefs.update({ expanded: {} })
+browserPrefs.update({ expanded: { 'ws-b': false } })
+const groupsAgain = renderBrowser()
+collectByClass(groupsAgain, 'dsb-groupOpen')[0].props.onClick()
+check(browserPrefs.getSnapshot().expanded['ws-b'] === false, 'opening one workspace must not collapse another')
+browserPrefs.update({ expanded: {} })
+const visibility = browserEntry.options.inject().visible
+visibility.set({ attention: false, running: false, unread: false, error: false, finished: false })
+check(!text(renderBrowser()).includes('alpha'), 'workspaces without chats matching the filters should be hidden')
+collectByClass(renderBrowser(), 'dsb-chipAll')[0].props.onClick()
+check(visibility.getSnapshot().attention !== false, 'the all-statuses chip should restore every filter')
+visibility.reset()
+browserPrefs.update({ showArchived: true })
+const archivedElement = renderBrowser()
+check(text(archivedElement).includes('Archived alpha'), 'archived chats should render inside their own workspace')
+const archivedRow = collectByClass(archivedElement, 'dsb-row').find(row => row.props['data-archived'] === 'true')
+check(archivedRow !== undefined, 'an archived chat should render its own row')
+const openedBeforeArchived = opened.sessions.length
+collectByClass(archivedRow, 'dsb-rowMain')[0].props.onClick()
+const restorePrompt = renderBrowser()
+check(text(restorePrompt).includes('Чат будет возвращён из архива'), 'clicking an archived chat should ask before restoring')
+check(opened.sessions.length === openedBeforeArchived, 'an archived chat should not open before confirmation')
+collectByClass(restorePrompt, 'dsb-actPrimary')[0].props.onClick()
+await Promise.resolve()
+await Promise.resolve()
+check(
+  workspaceCalls.some(call => call[0] === 'unarchive' && call[1] === 's-archived'),
+  'confirming the restore should unarchive the chat',
+)
+check(
+  opened.sessions.length === openedBeforeArchived + 1 && opened.sessions[opened.sessions.length - 1] === 's-archived',
+  'an archived chat should open after confirming the restore',
+)
+browserPrefs.update({ showArchived: false })
+browserPrefs.update({ timeRange: '1' })
+const recentOnly = renderBrowser()
+check(text(recentOnly).includes('Fix the sidebar entry'), 'the period filter should keep recent chats')
+check(!text(recentOnly).includes('Rebuilt the index'), 'the period filter should hide older chats')
+browserPrefs.update({ timeRange: 'all' })
+const openedBefore = opened.sessions.length
+browserChats[0].props.onClick()
+check(opened.sessions.length === openedBefore + 1, 'clicking a chat in the own browser should open it')
+hookIndex = 0
+let railExpanded = 0
+const railElement = browserEntry.component({
+  ...browserEntry.options.inject(),
+  useSessionStatus,
+  wide: false,
+  expandSidebar: () => {
+    railExpanded += 1
+  },
+})
+check(railElement !== null, 'the own browser should render a control in the rail')
+check(collectByClass(railElement, 'dsb-railBtn').length === 1, 'the rail should offer one workspaces control')
+collectByClass(railElement, 'dsb-railBtn')[0].props.onClick()
+check(railExpanded === 1, 'the rail control should expand the sidebar')
+hookStates.length = 0
+const settingsWithBrowser = panelRegistration.component({ ...panelProps })
+check(text(settingsWithBrowser).includes('Слот заменён нашим списком.'), 'panel settings should show the slot diagnostics line')
+
+const beforeDisable = registrations.length
+settingsProps.prefs.update({ ownBrowser: false })
+check(panelProps.slotReport.getSnapshot() === null, 'disabling the own browser should clear the slot report')
+check(registrations.length === beforeDisable, 'disabling the own browser should not add registrations')
+settingsProps.prefs.update({ ownBrowser: true })
+check(registrations.length === beforeDisable + 1, 're-enabling the own browser should register the occupant again')
+
 /* ---------- cleanup ---------- */
 
 for (const dispose of effects) {
@@ -611,4 +917,4 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(' - ' + failure)
   process.exit(1)
 }
-console.log('PASS: widget-only registration, settings section, status categories and colour mapping (blue permission, yellow running, green unread, red error, grey inactive), error plumbing, inline approval banner with allow-once/reject, unread-finish marker and auto-expand, independent visibility filters, sort choice, expand-all/collapse-all, accordion plus manual rows, collapse-to-strip with state restore, expansion, name-jump, persistence, rail and empty states')
+console.log('PASS: widget-only registration, both native row seats (error mark, card approvals), settings section, status categories and colour mapping (blue permission, yellow running, green unread, red error, grey inactive), error plumbing, inline approval banner with allow-once/reject, unread-finish marker and auto-expand, independent visibility filters, sort choice, expand-all/collapse-all, accordion plus manual rows, collapse-to-strip with state restore, expansion, name-jump, persistence, rail and empty states')

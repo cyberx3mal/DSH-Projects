@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Projects widget",
-    "description": "Always-visible left-sidebar widget with every project and its chats: running chats, chats waiting for your permission or answer, finished chats, independent status filters, and one-click navigation."
+    "description": "Always-visible left-sidebar widget with every project and its chats: running chats, chats waiting for your permission or answer, finished chats, independent status filters, one-click navigation, an error mark in the native menu rows, and approvals inside the row card."
   }
 }

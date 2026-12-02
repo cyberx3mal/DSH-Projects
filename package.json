@@ -1,8 +1,8 @@
 {
   "name": "@local/projects-board",
-  "version": "1.8.0",
+  "version": "1.36.0",
   "private": true,
-  "description": "Left-sidebar projects widget: colour-coded chat states, unread-finish markers, independent status filters, accordion list, inline approvals, and Harness Settings.",
+  "description": "Left-sidebar workspaces panel: status colours, filters, time range, sorting and manual drag order, folding, chat menus with pin/rename/archive, archive restore, approval banner, content search, hover cards and row density.",
   "type": "module",
   "exports": {
     ".": "./index.js",
