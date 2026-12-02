@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'projectsBoard'
     /** Build marker shown in Settings; keep equal to package.json's version. */
-    const PLUGIN_VERSION = '1.42.0'
+    const PLUGIN_VERSION = '1.43.0'
     const TICK_MS = 30000
     const MINUTE = 60000
     const HOUR = 3600000
@@ -4131,7 +4131,18 @@ window.__ModuleLoader__.load({
         } catch (error) {
           console.error('[projects-board] version probe', error)
         }
-        ctx.effect(() => ctx.locale.register(NS, dictionaries), 'projects-board: dictionaries')
+        const phase = (label, fn) => {
+          try {
+            const result = fn()
+            console.info('[projects-board] phase ok: ' + label)
+            return result
+          } catch (error) {
+            console.error('[projects-board] phase failed: ' + label, error)
+            return undefined
+          }
+        }
+
+        phase('locale', () => ctx.effect(() => ctx.locale.register(NS, dictionaries), 'projects-board: dictionaries'))
         const tr = ctx.locale.bind(NS)
         const board = createBoardStore(ctx, tr)
         const sort = createSortStore()
@@ -4139,10 +4150,12 @@ window.__ModuleLoader__.load({
         const collapsed = createCollapsedStore()
         const prefs = createPrefsStore()
 
-        ctx.effect(() => {
-          board.attach()
-          return () => board.dispose()
-        }, 'projects-board: projections')
+        phase('projections', () =>
+          ctx.effect(() => {
+            board.attach()
+            return () => board.dispose()
+          }, 'projects-board: projections'),
+        )
 
         const navigation = {
           openSession: sessionId => ctx.uiWorkspace.openSession(sessionId),
@@ -4159,27 +4172,31 @@ window.__ModuleLoader__.load({
 
         /* ---- Native left-menu rows: error mark and inline approvals ---- */
 
-        ctx.slots.inject('sidebar.session.row.trailing', () =>
-          ctx.slots.register(
-            {
-              name: 'sidebar.session.row.trailing',
-              id: 'projects-board-mark',
-              order: 30,
-              inject: () => ({ prefs, tr }),
-            },
-            SessionRowMark,
+        phase('row-trailing', () =>
+          ctx.slots.inject('sidebar.session.row.trailing', () =>
+            ctx.slots.register(
+              {
+                name: 'sidebar.session.row.trailing',
+                id: 'projects-board-mark',
+                order: 30,
+                inject: () => ({ prefs, tr }),
+              },
+              SessionRowMark,
+            ),
           ),
         )
 
-        ctx.slots.inject('sidebar.session.row.hover', () =>
-          ctx.slots.register(
-            {
-              name: 'sidebar.session.row.hover',
-              id: 'projects-board-hover',
-              order: 30,
-              inject: () => ({ prefs, tr }),
-            },
-            SessionRowHover,
+        phase('row-hover', () =>
+          ctx.slots.inject('sidebar.session.row.hover', () =>
+            ctx.slots.register(
+              {
+                name: 'sidebar.session.row.hover',
+                id: 'projects-board-hover',
+                order: 30,
+                inject: () => ({ prefs, tr }),
+              },
+              SessionRowHover,
+            ),
           ),
         )
 
@@ -4269,7 +4286,8 @@ window.__ModuleLoader__.load({
           }
         }
 
-        ctx.slots.inject('sidebar.workspaces', () => {
+        phase('browser', () =>
+          ctx.slots.inject('sidebar.workspaces', () => {
           let dispose
           let live = true
           const attempts = [
@@ -4333,35 +4351,40 @@ window.__ModuleLoader__.load({
             off()
             if (dispose !== undefined) dispose()
           }
-        })
-
-        ctx.effect(
-          () =>
-            ctx.slots.inject('settings.section', () =>
-              ctx.slots.register(
-                {
-                  name: 'settings.section',
-                  id: 'projects-board-panel',
-                  order: 40,
-                  locale: NS,
-                  label: () => tr('panelSettings.nav'),
-                  inject: () => ({ sort, visible, prefs, tr, slotReport: browserSlotReport }),
-                },
-                PanelSettingsSection,
-              ),
-            ),
-          'projects-board: panel settings section',
+          }),
         )
 
-        ctx.effect(
-          () =>
-            ctx.slots.inject('settings.section.icon', () =>
-              ctx.slots.register(
-                { name: 'settings.section.icon', id: 'projects-board-panel', order: 41 },
-                PanelSettingsIcon,
+        phase('settings', () =>
+          ctx.effect(
+            () =>
+              ctx.slots.inject('settings.section', () =>
+                ctx.slots.register(
+                  {
+                    name: 'settings.section',
+                    id: 'projects-board-panel',
+                    order: 40,
+                    locale: NS,
+                    label: () => tr('panelSettings.nav'),
+                    inject: () => ({ sort, visible, prefs, tr, slotReport: browserSlotReport }),
+                  },
+                  PanelSettingsSection,
+                ),
               ),
-            ),
-          'projects-board: panel settings icon',
+            'projects-board: panel settings section',
+          ),
+        )
+
+        phase('settings-icon', () =>
+          ctx.effect(
+            () =>
+              ctx.slots.inject('settings.section.icon', () =>
+                ctx.slots.register(
+                  { name: 'settings.section.icon', id: 'projects-board-panel', order: 41 },
+                  PanelSettingsIcon,
+                ),
+              ),
+            'projects-board: panel settings icon',
+          ),
         )
       },
     }
