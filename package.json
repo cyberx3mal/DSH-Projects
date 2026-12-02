@@ -1,9 +1,13 @@
 {
   "name": "@local/projects-board",
-  "version": "1.44.0",
+  "version": "1.45.0",
   "private": true,
   "description": "Left-sidebar workspaces panel: status colours, filters, time range, sorting and manual drag order, folding, chat menus with pin/rename/archive, archive restore, approval banner, content search, hover cards and row density.",
   "type": "module",
+  "scripts": {
+    "check": "node --check client.js && node --check verify.mjs",
+    "test": "node verify.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

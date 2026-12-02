@@ -79,6 +79,17 @@ State lives in the browser: `projects-board:settings`, `projects-board:sort`, `p
 - "No project" is a synthetic group for chats whose working directory matches no registered workspace; it has no single path.
 - Chat order inside a workspace is browser-local (like the native browser); workspace order is additionally sent to the Host through `insertBefore`.
 
+## Debugging and resilience
+
+Activation is split into phases; the console prints `[projects-board] phase ok: <phase>` or `phase failed: <phase>` with the error object. Phases: `locale`, `projections`, `row-trailing`, `row-hover`, `actions`, `browser`, `settings`, `settings-icon`.
+
+- If the panel disappears and the console says `1 entry did not activate`, read the last `[projects-board]` line: it names the phase.
+- One failed phase no longer blocks the rest, and a render crash stays inside the panel as "Panel unavailable" (the slot does not fall back to the native browser).
+- Quick recovery without restarting: Settings → Workspaces panel → toggle "Own list instead of the native one" off and on to re-register the occupant.
+- Tests cover repeated activation (HMR), a missing `remote` service, a throwing namespace and duplicate registrations: activation must survive all of them.
+
+Before pushing: `npm run check` (syntax) and `npm test` (harness). CI runs both on every push and pull request.
+
 ## Development
 
 ```bash

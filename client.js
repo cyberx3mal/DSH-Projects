@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'projectsBoard'
     /** Build marker shown in Settings; keep equal to package.json's version. */
-    const PLUGIN_VERSION = '1.44.0'
+    const PLUGIN_VERSION = '1.45.0'
     const TICK_MS = 30000
     const MINUTE = 60000
     const HOUR = 3600000

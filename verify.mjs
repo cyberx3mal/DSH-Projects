@@ -926,6 +926,69 @@ check(registrations.length === beforeDisable, 'disabling the own browser should 
 settingsProps.prefs.update({ ownBrowser: true })
 check(registrations.length === beforeDisable + 1, 're-enabling the own browser should register the occupant again')
 
+/* ---------- activation resilience ---------- */
+
+const activationErrors = []
+const consoleInfo = console.info
+const consoleError = console.error
+const quiet = () => {
+  console.info = () => {}
+  console.error = () => {}
+}
+const loud = () => {
+  console.info = consoleInfo
+  console.error = consoleError
+}
+const runActivation = (label, context) => {
+  try {
+    factory(localRequire).apply(context)
+  } catch (error) {
+    activationErrors.push(label + ': ' + (error instanceof Error ? error.message : String(error)))
+  }
+}
+
+quiet()
+runActivation('double activation', ctx)
+
+runActivation('missing remote service', {
+  ...ctx,
+  get() {
+    throw new Error('service "remote" is not available')
+  },
+})
+
+runActivation('throwing remote namespace', {
+  ...ctx,
+  get(name) {
+    if (name !== 'remote') return undefined
+    return {
+      get session() {
+        throw new Error('namespace is not registered')
+      },
+    }
+  },
+})
+
+runActivation('duplicate registrations', {
+  ...ctx,
+  slots: {
+    inject: (_key, callback) => {
+      callback()
+      return () => {}
+    },
+    register: () => {
+      throw new Error('slot already has a registration')
+    },
+    entriesOfSlot: () => [],
+  },
+})
+loud()
+
+check(
+  activationErrors.length === 0,
+  'activation must survive HMR reloads, absent services and duplicate registrations: ' + activationErrors.join(' | '),
+)
+
 /* ---------- cleanup ---------- */
 
 for (const dispose of effects) {
