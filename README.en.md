@@ -2,28 +2,46 @@
 
 [Русский](README.md) | English
 
-A workspaces panel in the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) left sidebar: workspaces, their chats and live state where the user already works with sessions.
+A workspaces panel in the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) left sidebar: workspaces, their chats and live state where the user already works with sessions. The plugin replaces the native workspaces browser with its own while keeping Harness navigation and services.
 
-The bundle occupies the `sidebar.workspaces` slot (lowest priority, so our list renders instead of the native browser) and adds a **Workspaces panel** section in Harness Settings. The native browser stays mounted underneath, so navigation and services keep working.
+## How it works
+
+The left menu is filled by the `sidebar.workspaces` slot. The plugin registers its component with priority `-1` while the native browser sits at `0`; the slot engine renders the **lowest** priority, so our list is shown. The native browser stays mounted: its `uiWorkspace` service and navigation keep working, and the settings section is added as a separate `settings.section`.
 
 ## Features
 
-- Workspaces with their chats, folding with remembered state, auto-expansion where an action waits or an error happened.
-- Active workspace and active chat highlighted (dark header, bracket rail, brand colour).
+### List
+
+- Workspaces with their chats; folding with remembered state, auto-expansion where an action waits or an error happened, temporary expansion on selection.
+- Active workspace and active chat highlighted: dark header, bracket rail, brand colour.
 - A collapsed workspace shows the last activity date on the right.
-- Status colours: waiting (blue), running (yellow), unread (green), error (red); workspace outline stacks the colours of its chats.
+- Status colours: waiting (blue), running (yellow), unread (green), error (red); a workspace outline stacks the colours of its chats.
+- Workspaces are visually separated by spacing and a thin line.
 - Pagination: first 5 chats with "Show more"; expand/collapse all.
+
+### Actions
+
 - Chat menu (⋯ and right click): open, rename, pin/unpin, archive, copy ID.
-- Archived chats stay in their workspaces, dimmed, and restore after a confirmation.
-- Workspace menu: rename, delete registration (files and chats stay), copy ID.
-- Add workspace opens the native folder chooser.
+- Archived chats stay in their workspaces (dimmed), restore after a confirmation and open right away.
+- Workspace menu: rename, delete registration (files and chats stay and move to "No project"), copy ID.
+- Add workspace through the native folder chooser (desktop bridge or `pickDirectory` in the browser).
 - Approval banner: allow once / reject without opening the chat.
-- Search by names and by chat content through the Host search (250 ms debounce, its own "Found in text" block).
-- Status filters, time range (1/3/7/14/30 days), show archived.
+- Drag and drop for workspaces and chats; switches sorting to manual.
+
+### Search and view
+
+- Search by workspace and chat names.
+- Search by chat content through the Host search: 250 ms debounce, its own "Found in text" block, the project name on the right of every hit and the full snippet plus project in the tooltip.
+- Status filters (chips, menu and settings), time range 1/3/7/14/30 days, show archived.
 - Sorting: active first, activity, name, chat count, manual.
-- Drag and drop for workspaces and chats; browser-local order.
-- Row density: normal / compact.
+- Row density: normal and compact.
 - Hover card: project, path, time, status.
+
+### Content search and the composition patch
+
+The base DSH composition keeps the full-text index closed (`session-query-sqlite` with `openAt: never`), so the panel reports "Content search is unavailable: …". The bundle ships its own patch layer in `cordis.patch.yml` that opens the index lazily on the first search (`openAt: first-search`, in-memory index) — the route the base composition comment names as supported.
+
+Note when installing: the change is application-wide, and after every restart the first search re-indexes history and may take a while.
 
 ## Install
 
@@ -31,7 +49,33 @@ The bundle occupies the `sidebar.workspaces` slot (lowest priority, so our list 
 plugin_manager install_bundle { "target": "<absolute-path-to-this-repo>" }
 ```
 
-Or **Plugins → Add plugin** with the package directory, then reload the page.
+Or **Plugins → Add plugin** with the package directory. A restart is required after install or after editing `cordis.patch.yml`, because the composition is read at startup.
+
+## Settings
+
+The **Workspaces panel** section (`settings.section` with an icon):
+
+| Setting | Values | Default |
+|---|---|---|
+| Own list instead of the native one | on / off | on |
+| Show archived chats | on / off | off |
+| Keep waiting workspaces expanded | on / off | on |
+| Keep unread workspaces expanded | on / off | on |
+| Answer approvals from the panel | on / off | on |
+| Row density | normal / compact | normal |
+| Sorting | 5 modes | active first |
+| Counter unit | projects / chats | projects |
+| Visible statuses | 5 switches | all on |
+| Reset | — | — |
+
+State lives in the browser: `projects-board:settings`, `projects-board:sort`, `projects-board:visible`, `projects-board:order` (manual order).
+
+## Platform limits
+
+- Sessions cannot be deleted, only archived; deleting a workspace registration does not delete chats.
+- There is no workspace archive: deleting the registration leaves its chats in the ungrouped bucket.
+- "No project" is a synthetic group for chats whose working directory matches no registered workspace; it has no single path.
+- Chat order inside a workspace is browser-local (like the native browser); workspace order is additionally sent to the Host through `insertBefore`.
 
 ## Development
 
@@ -39,4 +83,6 @@ Or **Plugins → Add plugin** with the package directory, then reload the page.
 node verify.mjs
 ```
 
-The harness loads `client.js` with a fake Module Loader and a stub React, mounts the plugin against fake Client services, and checks slot registrations, statuses, filters, sorting, expansion, drag and drop, search wiring, menus, archive, settings and empty states.
+The harness loads `client.js` with a fake Module Loader and a stub React, mounts the plugin against fake Client services, and checks slot registrations, statuses and colours, filters, sorting, expansion, drag and drop, search wiring, menus, archive, settings, density and empty states.
+
+Package layout: `index.js` is the empty Host half, `client.js` the browser half, `cordis.patch.yml` the composition layer (plugin row and the search patch), `locale/*.json` the plugin-manager metadata, `icon.svg` the artwork.
