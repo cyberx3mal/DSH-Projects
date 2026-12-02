@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'projectsBoard'
     /** Build marker shown in Settings; keep equal to package.json's version. */
-    const PLUGIN_VERSION = '1.39.0'
+    const PLUGIN_VERSION = '1.40.0'
     const TICK_MS = 30000
     const MINUTE = 60000
     const HOUR = 3600000
@@ -191,6 +191,7 @@ window.__ModuleLoader__.load({
         'addWorkspace': 'Add workspace',
         'addWorkspacePlaceholder': 'C:\\projects\\my-app',
         'addWorkspaceCreate': 'Add',
+        'newChat': 'New chat in this workspace',
         'cancel': 'Cancel',
         'panelSettings.nav': 'Workspaces panel',
         'panelSettings.title': 'Workspaces panel',
@@ -367,6 +368,7 @@ window.__ModuleLoader__.load({
         'addWorkspace': 'Добавить пространство',
         'addWorkspacePlaceholder': 'C:\\projects\\мой-проект',
         'addWorkspaceCreate': 'Добавить',
+        'newChat': 'Новый чат в этом пространстве',
         'cancel': 'Отмена',
         'panelSettings.nav': 'Панель пространств',
         'panelSettings.title': 'Панель пространств',
@@ -1483,6 +1485,15 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Plus glyph of the new-chat control. */
+    function PlusGlyph() {
+      return h(
+        'svg',
+        { width: 12, height: 12, viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': 'true', focusable: 'false' },
+        h('path', { d: 'M6 2.2v7.6M2.2 6h7.6', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }),
+      )
+    }
+
     /** Folder-with-plus glyph of the add-workspace control. */
     function FolderPlusGlyph() {
       return h(
@@ -2102,8 +2113,7 @@ window.__ModuleLoader__.load({
           )
         }
         const items = []
-        if (menu.kind === 'session') {
-          const archived = menu.archived === true
+        if (menu.kind === 'session') {          const archived = menu.archived === true
           if (!archived) items.push(menuItem('open', tr('actOpen'), () => { setMenu(null); openSession(menu.id) }))
           if (!archived && typeof actions.renameSession === 'function') items.push(menuItem('rename', tr('actRename'), () => startRename('session', menu.id, menu.title)))
           if (!archived && menu.pinned !== true && typeof actions.pinSession === 'function') items.push(menuItem('pin', tr('actPin'), () => { setMenu(null); run(() => actions.pinSession(menu.id)) }))
@@ -2112,6 +2122,14 @@ window.__ModuleLoader__.load({
           if (archived && typeof actions.unarchiveSession === 'function') items.push(menuItem('restore', tr('actRestore'), () => { setMenu(null); run(() => actions.unarchiveSession(menu.id)) }))
           items.push(menuItem('copy', tr('actCopyId'), () => copyId(menu.id)))
         } else {
+          if (menu.id !== null && menu.id !== undefined) {
+            items.push(
+              menuItem('new-chat', tr('newChat'), () => {
+                setMenu(null)
+                props.openWorkspace(menu.id)
+              }),
+            )
+          }
           if (typeof actions.renameWorkspace === 'function' && menu.id !== null && menu.id !== undefined) items.push(menuItem('rename-ws', tr('actRename'), () => startRename('workspace', menu.id, menu.title)))
           if (typeof actions.removeWorkspace === 'function' && menu.id !== null && menu.id !== undefined) {
             items.push(
@@ -2593,11 +2611,27 @@ window.__ModuleLoader__.load({
                         : h('span', { className: 'dsb-count', 'data-tone': 'unread' }, String(project.unread.length)),
                     )
                   : h('span', { className: 'dsb-collapsedDate' }, relativeTime(project.latestAt, tr, now)),
+                project.workspaceId === null || project.workspaceId === undefined
+                  ? null
+                  : h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'dsb-moreBtn dsb-newChat',
+                        title: tr('newChat'),
+                        'aria-label': tr('newChat'),
+                        onClick: event => {
+                          if (event !== undefined && event !== null && typeof event.stopPropagation === 'function') event.stopPropagation()
+                          props.openWorkspace(project.workspaceId)
+                        },
+                      },
+                      h(PlusGlyph),
+                    ),
                 h(
                   'button',
                   {
                     type: 'button',
-                    className: 'dsb-moreBtn',
+                    className: 'dsb-moreBtn dsb-wsMore',
                     title: tr('moreLabel'),
                     'aria-label': tr('moreLabel'),
                     onClick: event => openMenuAt({ kind: 'workspace', id: project.workspaceId, title: project.title }, event),
@@ -3853,6 +3887,8 @@ window.__ModuleLoader__.load({
 @media (hover:hover){.dsb-row:hover .dsb-moreBtn,.dsb-row:focus-within .dsb-moreBtn,.dsb-groupHead:hover .dsb-moreBtn{opacity:1;}}
 .dsb-moreBtn:focus-visible{opacity:1;outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:1px;}
 .dsb-moreBtn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);}
+.dsb-newChat{opacity:1;color:var(--dsw-alias-label-tertiary);}
+@media (hover:hover){.dsb-newChat:hover{color:var(--dsw-alias-brand-primary);}}
 .dsb-menuBox{position:absolute;z-index:2000;display:flex;flex-direction:column;gap:1px;min-width:184px;max-width:250px;padding:3px;border:.5px solid var(--dsw-alias-border-l2);border-radius:9px;background:var(--dsw-alias-bg-base);box-shadow:0 12px 32px color-mix(in srgb,#000 32%,transparent);}
 .dsb-moreChats{display:block;width:calc(100% - 22px);margin:2px 0 4px 18px;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:16px;padding:3px 4px;text-align:left;cursor:pointer;}
 @media (hover:hover){.dsb-moreChats:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);}}

@@ -728,7 +728,15 @@ check(
 )
 check(collectByClass(browserElement, 'dsb-groupTone').length > 0, 'toned workspaces should render the colour bar')
 check(collectByClass(browserElement, 'dsb-pinMark').length > 0, 'a pinned chat should show its pin marker')
-collectByClass(browserElement, 'dsb-moreBtn')[0].props.onClick({ clientX: 20, clientY: 20 })
+const newChatButton = collectByClass(browserElement, 'dsb-newChat')[0]
+check(newChatButton !== undefined, 'a workspace should offer a new-chat control')
+const openedWorkspacesBefore = opened.workspaces.length
+newChatButton.props.onClick({ stopPropagation: () => {}, preventDefault: () => {} })
+check(
+  opened.workspaces.includes('ws-a') && opened.workspaces.length > openedWorkspacesBefore,
+  'the new-chat control should open a blank chat in that workspace',
+)
+collectByClass(browserElement, 'dsb-wsMore')[0].props.onClick({ clientX: 20, clientY: 20 })
 const menuRender = renderBrowser()
 const deleteItem = collectByClass(menuRender, 'dsb-menuItem').find(item => String(item.children[0]) === 'Удалить пространство')
 check(deleteItem !== undefined, 'a workspace menu should offer deletion')
