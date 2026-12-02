@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'projectsBoard'
     /** Build marker shown in Settings; keep equal to package.json's version. */
-    const PLUGIN_VERSION = '1.43.0'
+    const PLUGIN_VERSION = '1.44.0'
     const TICK_MS = 30000
     const MINUTE = 60000
     const HOUR = 3600000
@@ -4226,7 +4226,7 @@ window.__ModuleLoader__.load({
           }
         }
 
-        const workspaceActions = (() => {
+        const workspaceActions = phase('actions', () => {
           const actions = {}
           const workspaceService = ctx.workspaces
           const sessionService = ctx.sessions
@@ -4250,21 +4250,25 @@ window.__ModuleLoader__.load({
           if (sessionService !== undefined && sessionService !== null && typeof sessionService.rename === 'function') {
             actions.renameSession = (id, title) => sessionService.rename(id, title)
           }
-      const remote = (() => {
-        if (typeof ctx.get !== 'function') return undefined
-        try {
-          return ctx.get('remote')
-        } catch (error) {
-          console.error('[projects-board] remote service', error)
-          return undefined
-        }
-      })()
-          const remoteSession = remote === undefined || remote === null ? undefined : remote.session
-          if (remoteSession !== undefined && remoteSession !== null && typeof remoteSession.openWorkspacePath === 'function') {
-            actions.openPath = (path, action) => remoteSession.openWorkspacePath({ path, action })
+          const remoteState = (() => {
+            try {
+              if (typeof ctx.get !== 'function') return { ok: false }
+              const remote = ctx.get('remote')
+              if (remote === undefined || remote === null) return { ok: false }
+              const sessionApi = remote.session
+              if (sessionApi === undefined || sessionApi === null || typeof sessionApi.openWorkspacePath !== 'function') return { ok: false }
+              return { ok: true, sessionApi }
+            } catch (error) {
+              console.error('[projects-board] remote probe', error)
+              return { ok: false }
+            }
+          })()
+          if (remoteState.ok === true) {
+            const sessionApi = remoteState.sessionApi
+            actions.openPath = (path, action) => sessionApi.openWorkspacePath({ path, action })
           }
           return actions
-        })()
+        })
 
         const searchSessions = async (query, signal) => {
           const service = ctx.sessions
