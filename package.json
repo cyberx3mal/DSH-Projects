@@ -1,6 +1,6 @@
 {
   "name": "@local/projects-board",
-  "version": "1.36.0",
+  "version": "1.39.0",
   "private": true,
   "description": "Left-sidebar workspaces panel: status colours, filters, time range, sorting and manual drag order, folding, chat menus with pin/rename/archive, archive restore, approval banner, content search, hover cards and row density.",
   "type": "module",

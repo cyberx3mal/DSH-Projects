@@ -1,3 +1,13 @@
 - insert:
     - id: local-projects-board
       name: '@local/projects-board'
+
+# The base composition keeps the session-query index closed (`openAt: never`),
+# so sidebar content search has nothing to query. Open it lazily on the first
+# search instead, keeping the deployment's in-memory index; the base comment
+# names a later patch layer as the supported way to do this.
+- id: session-query-sqlite
+  name: "@deepseek-ai/dsh-session-query-sqlite"
+  config:
+    path: ":memory:"
+    openAt: first-search

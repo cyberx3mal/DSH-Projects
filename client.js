@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'projectsBoard'
     /** Build marker shown in Settings; keep equal to package.json's version. */
-    const PLUGIN_VERSION = '1.36.0'
+    const PLUGIN_VERSION = '1.39.0'
     const TICK_MS = 30000
     const MINUTE = 60000
     const HOUR = 3600000
@@ -160,6 +160,8 @@ window.__ModuleLoader__.load({
         'viewLabel': 'View and filters',
         'showArchived': 'Show archived',
         'searchInContent': 'Found in text',
+        'searchUnavailable': 'Content search is unavailable: {message}',
+        'searchNoHits': 'No matches in chat text',
         'archiveGroup': 'Archive',
         'moreLabel': 'Actions',
         'actOpen': 'Open',
@@ -334,6 +336,8 @@ window.__ModuleLoader__.load({
         'viewLabel': 'Вид и фильтры',
         'showArchived': 'Показывать архивные',
         'searchInContent': 'Найдено в тексте',
+        'searchUnavailable': 'Поиск по содержимому недоступен: {message}',
+        'searchNoHits': 'В тексте чатов ничего не найдено',
         'archiveGroup': 'Архив',
         'moreLabel': 'Действия',
         'actOpen': 'Открыть',
@@ -1608,6 +1612,14 @@ window.__ModuleLoader__.load({
         () => deriveBoard(snapshot, statuses, tr, sortMode, visibleState, prefs.showArchived === true),
         [snapshot, statuses, tr, sortMode, visibleState, prefs.showArchived],
       )
+      const projectBySession = React.useMemo(() => {
+        const map = new Map()
+        for (const project of snapshot.projects || []) {
+          for (const entry of project.sessions || []) map.set(entry.sessionId, project.title)
+          for (const entry of project.archivedSessions || []) map.set(entry.sessionId, project.title)
+        }
+        return map
+      }, [snapshot])
       const [query, setQuery] = React.useState('')
       const [searchOpen, setSearchOpen] = React.useState(false)
       const [menu, setMenu] = React.useState(null)
@@ -1626,6 +1638,7 @@ window.__ModuleLoader__.load({
       const [dragState, setDragState] = React.useState(null)
       const dragRef = React.useRef(null)
       const [contentHits, setContentHits] = React.useState(null)
+      const [searchState, setSearchState] = React.useState({ phase: 'idle' })
       const [dropTarget, setDropTarget] = React.useState(null)
       const menuRef = React.useRef(null)
       const rootRef = React.useRef(null)
@@ -1654,17 +1667,28 @@ window.__ModuleLoader__.load({
         const text = query.trim()
         if (text.length < 2 || typeof props.searchSessions !== 'function') {
           setContentHits(null)
+          setSearchState({ phase: 'idle' })
           return undefined
         }
         let cancelled = false
+        setSearchState({ phase: 'loading' })
         const timer = setTimeout(() => {
           Promise.resolve(props.searchSessions(text))
             .then(value => {
               if (cancelled || value === null || value === undefined) return
-              setContentHits(Array.isArray(value.items) ? value.items : [])
+              if (value.ok === true) {
+                setContentHits(Array.isArray(value.items) ? value.items : [])
+                setSearchState({ phase: 'ready' })
+              } else {
+                setContentHits(null)
+                setSearchState({ phase: 'failed', message: value.message === undefined ? '' : String(value.message) })
+              }
             })
             .catch(error => {
-              if (!cancelled) console.error('[projects-board] content search', error)
+              if (cancelled) return
+              console.error('[projects-board] content search', error)
+              setContentHits(null)
+              setSearchState({ phase: 'failed', message: error instanceof Error ? error.message : String(error) })
             })
         }, 250)
         return () => {
@@ -2308,6 +2332,42 @@ window.__ModuleLoader__.load({
             tr('chipAll'),
           ),
         ),
+        needle.length >= 2
+          ? h(
+              'div',
+              { className: 'dsb-hits' },
+              h(
+                'div',
+                { className: 'dsb-hitsTitle' },
+                tr('searchInContent'),
+                contentHits === null ? '' : ' · ' + String(contentHits.length),
+              ),
+              searchState.phase === 'failed'
+                ? h('div', { className: 'dsb-hitsHint' }, tr('searchUnavailable', { message: searchState.message === '' ? '—' : searchState.message }))
+                : null,
+              searchState.phase === 'ready' && (contentHits === null || contentHits.length === 0)
+                ? h('div', { className: 'dsb-hitsHint' }, tr('searchNoHits'))
+                : null,
+              contentHits === null
+                ? null
+                : contentHits.map(hit => {
+                    const projectTitle = projectBySession.get(hit.sessionId)
+                    const snippet = String(hit.snippet === undefined ? '' : hit.snippet)
+                    return h(
+                      'button',
+                      {
+                        key: 'hit-' + String(hit.sessionId),
+                        type: 'button',
+                        className: 'dsb-hit',
+                        title: projectTitle === undefined ? snippet : snippet + ' — ' + String(projectTitle),
+                        onClick: () => openSession(hit.sessionId),
+                      },
+                      h('span', { className: 'dsb-hitText' }, snippet),
+                      projectTitle === undefined ? null : h('span', { className: 'dsb-hitProject' }, String(projectTitle)),
+                    )
+                  }),
+            )
+          : null,
         adding
           ? h(
               'div',
@@ -2653,26 +2713,6 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
-        contentHits === null || contentHits.length === 0
-          ? null
-          : h(
-              'div',
-              { className: 'dsb-hits' },
-              h('div', { className: 'dsb-hitsTitle' }, tr('searchInContent'), ' · ', String(contentHits.length)),
-              contentHits.map(hit =>
-                h(
-                  'button',
-                  {
-                    key: 'hit-' + String(hit.sessionId),
-                    type: 'button',
-                    className: 'dsb-hit',
-                    title: hit.snippet === undefined ? '' : String(hit.snippet),
-                    onClick: () => openSession(hit.sessionId),
-                  },
-                  String(hit.snippet === undefined ? '' : hit.snippet),
-                ),
-              ),
-            ),
         failure === '' ? null : h('p', { className: 'dsb-browserError' }, failure),
       )
     }
@@ -3735,6 +3775,8 @@ window.__ModuleLoader__.load({
 .dsb-search:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:-1px;}
 .dsb-chips{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:0 3px 2px;}
 .dsb-browserList{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:auto;--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2);}
+.dsb-browserList > .dsb-group + .dsb-group{position:relative;margin-top:5px;}
+.dsb-browserList > .dsb-group + .dsb-group::before{content:'';position:absolute;left:10px;right:10px;top:-3px;height:1px;background:var(--dsw-alias-border-l1);}
 .dsb-group{position:relative;display:flex;flex-direction:column;border:.5px solid transparent;border-radius:7px;}
 .dsb-group[data-tones]{padding-left:1px;}
 .dsb-groupTone{position:absolute;left:0;top:3px;bottom:3px;width:3px;border-radius:3px;z-index:1;}
@@ -3831,7 +3873,10 @@ window.__ModuleLoader__.load({
 .dsb-browserError{margin:2px 3px;color:var(--dsw-alias-state-error-primary);font-size:10.5px;line-height:14px;}
 .dsb-hits{display:flex;flex-direction:column;gap:1px;margin-top:4px;padding-top:4px;border-top:.5px solid var(--dsw-alias-border-l1);}
 .dsb-hitsTitle{padding:0 4px 2px 18px;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:14px;text-transform:uppercase;letter-spacing:.04em;}
-.dsb-hit{display:block;width:100%;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:15px;padding:2px 4px 2px 18px;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.dsb-hitsHint{padding:0 4px 2px 18px;color:var(--dsw-alias-label-tertiary);font-size:10.5px;line-height:15px;}
+.dsb-hit{display:flex;align-items:baseline;gap:6px;width:100%;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:15px;padding:2px 4px 2px 18px;text-align:left;cursor:pointer;overflow:hidden;}
+.dsb-hitText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.dsb-hitProject{flex:none;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:9.5px;line-height:13px;}
 @media (hover:hover){.dsb-hit:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);}}
 .dsb-foot[data-collapsed='true']{padding:5px 5px 4px;}
 .dsb-chip{display:inline-flex;align-items:center;gap:3px;box-sizing:border-box;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:16px;padding:1px 3px;cursor:pointer;font-variant-numeric:tabular-nums;}
@@ -4069,10 +4114,22 @@ window.__ModuleLoader__.load({
 
         const searchSessions = async (query, signal) => {
           const service = ctx.sessions
-          if (service === undefined || service === null || typeof service.search !== 'function') return null
-          const result = await service.search(query, signal)
-          if (result === undefined || result === null || result.ok !== true) return null
-          return result.value
+          if (service === undefined || service === null || typeof service.search !== 'function') {
+            return { ok: false, message: 'search service is not available' }
+          }
+          try {
+            const result = await service.search(query, signal)
+            if (result === undefined || result === null) return { ok: false, message: 'empty search result' }
+            if (result.ok !== true) {
+              const failure = result.error
+              const message = failure !== undefined && failure !== null && failure.message !== undefined ? String(failure.message) : 'search failed'
+              return { ok: false, message }
+            }
+            const value = result.value === undefined || result.value === null ? {} : result.value
+            return { ok: true, items: Array.isArray(value.items) ? value.items : [], hasMore: value.hasMore === true }
+          } catch (error) {
+            return { ok: false, message: error instanceof Error ? error.message : String(error) }
+          }
         }
 
         ctx.slots.inject('sidebar.workspaces', () => {

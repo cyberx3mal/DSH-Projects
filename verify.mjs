@@ -591,17 +591,7 @@ const settingsProps = panelProps
 hookStates.length = 0
 const panelElement = panelRegistration.component({ ...panelProps })
 const panelText = text(panelElement)
-for (const label of [
-  'Панель пространств',
-  'Свой список вместо штатного',
-  'Показывать архивные чаты',
-  'Фильтры',
-  'Сортировка',
-  'Плотность строк',
-  'Компактная',
-  'Разрешать из виджета',
-  'Держать развёрнутыми',
-]) {
+for (const label of ['Панель пространств', 'Свой список вместо штатного', 'Показывать архивные чаты', 'Фильтры', 'Сортировка', 'Плотность строк', 'Компактная', 'Разрешать из виджета', 'Держать развёрнутыми']) {
   check(panelText.includes(label), 'panel settings should render ' + label)
 }
 check(collectByClass(panelElement, 'pws-switch').length === 10, 'panel settings should offer ten switches, got ' + collectByClass(panelElement, 'pws-switch').length)
