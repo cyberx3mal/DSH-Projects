@@ -280,16 +280,13 @@ const ctx = {
       return 'C:\\projects\\picked'
     },
   },
-  get(name) {
-    if (name !== 'remote') return undefined
-    return {
-      session: {
-        openWorkspacePath: async request => {
-          workspaceCalls.push(['openPath', request.path, request.action])
-          return { ok: true }
-        },
+  remote: {
+    session: {
+      openWorkspacePath: async request => {
+        workspaceCalls.push(['openPath', request.path, request.action])
+        return { ok: true }
       },
-    }
+    },
   },
 }
 
@@ -326,7 +323,7 @@ plugin.apply(ctx)
 /* ---------- registrations ---------- */
 
 check(Array.isArray(plugin.inject), 'plugin.inject should be an array')
-for (const service of ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace']) {
+for (const service of ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'remote']) {
   check(plugin.inject.includes(service), `plugin.inject should declare ${service}`)
 }
 check(registrations.length === 5, 'the bundle should register both native row seats, the own browser and the panel settings section with its icon, got ' + registrations.length)
@@ -952,20 +949,15 @@ runActivation('double activation', ctx)
 
 runActivation('missing remote service', {
   ...ctx,
-  get() {
-    throw new Error('service "remote" is not available')
-  },
+  remote: undefined,
 })
 
 runActivation('throwing remote namespace', {
   ...ctx,
-  get(name) {
-    if (name !== 'remote') return undefined
-    return {
-      get session() {
-        throw new Error('namespace is not registered')
-      },
-    }
+  remote: {
+    get session() {
+      throw new Error('namespace is not registered')
+    },
   },
 })
 

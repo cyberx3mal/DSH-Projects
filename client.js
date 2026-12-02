@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'projectsBoard'
     /** Build marker shown in Settings; keep equal to package.json's version. */
-    const PLUGIN_VERSION = '1.45.0'
+    const PLUGIN_VERSION = '1.46.0'
     const TICK_MS = 30000
     const MINUTE = 60000
     const HOUR = 3600000
@@ -4122,7 +4122,7 @@ window.__ModuleLoader__.load({
     let testTools = null
 
     return {
-      inject: ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace'],
+      inject: ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'remote'],
       __test: { footer: ProjectsFooter, tools: () => testTools },
       apply(ctx) {
         console.info('[projects-board] v' + PLUGIN_VERSION + ' applied')
@@ -4252,8 +4252,7 @@ window.__ModuleLoader__.load({
           }
           const remoteState = (() => {
             try {
-              if (typeof ctx.get !== 'function') return { ok: false }
-              const remote = ctx.get('remote')
+              const remote = ctx.remote
               if (remote === undefined || remote === null) return { ok: false }
               const sessionApi = remote.session
               if (sessionApi === undefined || sessionApi === null || typeof sessionApi.openWorkspacePath !== 'function') return { ok: false }

@@ -1,6 +1,6 @@
 {
   "name": "@local/projects-board",
-  "version": "1.45.0",
+  "version": "1.46.0",
   "private": true,
   "description": "Left-sidebar workspaces panel: status colours, filters, time range, sorting and manual drag order, folding, chat menus with pin/rename/archive, archive restore, approval banner, content search, hover cards and row density.",
   "type": "module",
@@ -29,6 +29,8 @@
       "platform": "web",
       "immediately": true,
       "inject": [
+        "@deepseek-ai/dsh-api-remote-access",
+        "@deepseek-ai/dsh-api-remotes",
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-client-locale",
