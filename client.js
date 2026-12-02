@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'projectsBoard'
     /** Build marker shown in Settings; keep equal to package.json's version. */
-    const PLUGIN_VERSION = '1.40.0'
+    const PLUGIN_VERSION = '1.41.0'
     const TICK_MS = 30000
     const MINUTE = 60000
     const HOUR = 3600000
@@ -192,6 +192,8 @@ window.__ModuleLoader__.load({
         'addWorkspacePlaceholder': 'C:\\projects\\my-app',
         'addWorkspaceCreate': 'Add',
         'newChat': 'New chat in this workspace',
+        'actOpenFolder': 'Open folder',
+        'actCopyPath': 'Copy path',
         'cancel': 'Cancel',
         'panelSettings.nav': 'Workspaces panel',
         'panelSettings.title': 'Workspaces panel',
@@ -369,6 +371,8 @@ window.__ModuleLoader__.load({
         'addWorkspacePlaceholder': 'C:\\projects\\мой-проект',
         'addWorkspaceCreate': 'Добавить',
         'newChat': 'Новый чат в этом пространстве',
+        'actOpenFolder': 'Открыть папку',
+        'actCopyPath': 'Копировать путь',
         'cancel': 'Отмена',
         'panelSettings.nav': 'Панель пространств',
         'panelSettings.title': 'Панель пространств',
@@ -553,6 +557,7 @@ window.__ModuleLoader__.load({
           workspaceId: workspace.workspaceId,
           title: workspace.title || lastSegment(workspace.path) || tr('noProject'),
           path: displayPath(workspace.path),
+          fullPath: typeof workspace.path === 'string' ? workspace.path : '',
           sessions: [],
           archivedSessions: [],
         }
@@ -573,7 +578,7 @@ window.__ModuleLoader__.load({
         if (project.sessions.length > 0 || project.archivedSessions.length > 0) projects.push(project)
       }
 
-      const loose = { key: 'loose', workspaceId: null, title: tr('noProject'), path: '', sessions: [], archivedSessions: [] }
+      const loose = { key: 'loose', workspaceId: null, title: tr('noProject'), path: '', fullPath: '', sessions: [], archivedSessions: [] }
       for (const id of sessionIds) {
         if (claimed.has(id)) continue
         const row = byId[id]
@@ -1642,6 +1647,7 @@ window.__ModuleLoader__.load({
       const [answeringApproval, setAnsweringApproval] = React.useState(undefined)
       const [approvalFailure, setApprovalFailure] = React.useState('')
       const [shownCounts, setShownCounts] = React.useState({})
+      const [archivedCounts, setArchivedCounts] = React.useState({})
       const [removing, setRemoving] = React.useState(null)
       const [restoring, setRestoring] = React.useState(null)
       const [hoverCard, setHoverCard] = React.useState(null)
@@ -1777,11 +1783,14 @@ window.__ModuleLoader__.load({
           })
         }
         const visibleSessions = orderedSessions.slice(0, shown)
+        const archivedShown = archivedCounts[project.key] === undefined ? 5 : archivedCounts[project.key]
+        const visibleArchived = archivedSessions.slice(0, archivedShown)
         groups.push({
           ...project,
           sessions: visibleSessions,
           remaining: sessions.length - visibleSessions.length,
-          archivedSessions,
+          archivedSessions: visibleArchived,
+          archivedRemaining: archivedSessions.length - visibleArchived.length,
           tones,
           expanded: needle !== '' ? true : isExpanded(project),
         })
@@ -1874,6 +1883,11 @@ window.__ModuleLoader__.load({
           const next = { ...shownCounts }
           delete next[project.key]
           setShownCounts(next)
+        }
+        if (!willExpand && archivedCounts[project.key] !== undefined) {
+          const next = { ...archivedCounts }
+          delete next[project.key]
+          setArchivedCounts(next)
         }
       }
       const activateProject = project => {
@@ -1968,16 +1982,18 @@ window.__ModuleLoader__.load({
         if (current.kind === 'session' && typeof actions.renameSession === 'function') run(() => actions.renameSession(current.id, value))
         if (current.kind === 'workspace' && typeof actions.renameWorkspace === 'function') run(() => actions.renameWorkspace(current.id, value))
       }
-      const copyId = id => {
+      const copyText = (value, done) => {
         setMenu(null)
         try {
           if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            navigator.clipboard.writeText(String(id))
+            navigator.clipboard.writeText(String(value))
           }
         } catch (error) {
-          console.error('[projects-board] copy id', error)
+          console.error('[projects-board] copy', error)
         }
+        if (typeof done === 'function') done()
       }
+      const copyId = id => copyText(id)
       const renameInput = (kind, id, value) =>
         h('input', {
           className: 'dsb-rename',
@@ -2131,6 +2147,15 @@ window.__ModuleLoader__.load({
             )
           }
           if (typeof actions.renameWorkspace === 'function' && menu.id !== null && menu.id !== undefined) items.push(menuItem('rename-ws', tr('actRename'), () => startRename('workspace', menu.id, menu.title)))
+          if (typeof actions.openPath === 'function' && typeof menu.path === 'string' && menu.path !== '') {
+            items.push(
+              menuItem('open-folder', tr('actOpenFolder'), () => {
+                setMenu(null)
+                run(() => actions.openPath(menu.path, 'open'))
+              }),
+            )
+          }
+          if (typeof menu.path === 'string' && menu.path !== '') items.push(menuItem('copy-path', tr('actCopyPath'), () => copyText(menu.path)))
           if (typeof actions.removeWorkspace === 'function' && menu.id !== null && menu.id !== undefined) {
             items.push(
               menuItem('delete-ws', tr('actDeleteWorkspace'), event => {
@@ -2568,7 +2593,7 @@ window.__ModuleLoader__.load({
                 },
                 onContextMenu: event => {
                     event.preventDefault()
-                    openMenuAt({ kind: 'workspace', id: project.workspaceId, title: project.title }, event)
+                    openMenuAt({ kind: 'workspace', id: project.workspaceId, title: project.title, path: project.fullPath }, event)
                   },
                 },
                 h(
@@ -2634,7 +2659,7 @@ window.__ModuleLoader__.load({
                     className: 'dsb-moreBtn dsb-wsMore',
                     title: tr('moreLabel'),
                     'aria-label': tr('moreLabel'),
-                    onClick: event => openMenuAt({ kind: 'workspace', id: project.workspaceId, title: project.title }, event),
+                    onClick: event => openMenuAt({ kind: 'workspace', id: project.workspaceId, title: project.title, path: project.fullPath }, event),
                   },
                   '⋯',
                 ),
@@ -2727,6 +2752,21 @@ window.__ModuleLoader__.load({
                         ),
                       ),
                     ),
+                    project.archivedRemaining > 0
+                      ? h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'dsb-moreChats',
+                            onClick: () =>
+                              setArchivedCounts({
+                                ...archivedCounts,
+                                [project.key]: (archivedCounts[project.key] === undefined ? 5 : archivedCounts[project.key]) + 5,
+                              }),
+                          },
+                          tr('showMore', { count: Math.min(5, project.archivedRemaining) }),
+                        )
+                      : null,
                   ]
                 : null,
               project.expanded && project.remaining > 0
@@ -4144,6 +4184,11 @@ window.__ModuleLoader__.load({
           }
           if (sessionService !== undefined && sessionService !== null && typeof sessionService.rename === 'function') {
             actions.renameSession = (id, title) => sessionService.rename(id, title)
+          }
+          const remote = typeof ctx.get === 'function' ? ctx.get('remote') : undefined
+          const remoteSession = remote === undefined || remote === null ? undefined : remote.session
+          if (remoteSession !== undefined && remoteSession !== null && typeof remoteSession.openWorkspacePath === 'function') {
+            actions.openPath = (path, action) => remoteSession.openWorkspacePath({ path, action })
           }
           return actions
         })()

@@ -23,7 +23,8 @@ The left menu is filled by the `sidebar.workspaces` slot. The plugin registers i
 
 - Chat menu (⋯ and right click): open, rename, pin/unpin, archive, copy ID.
 - Archived chats stay in their workspaces (dimmed), restore after a confirmation and open right away.
-- Workspace menu: rename, delete registration (files and chats stay and move to "No project"), copy ID.
+- Workspace menu: rename, open folder (the host `openWorkspacePath`), copy path, delete registration (files and chats stay and move to "No project"), copy ID.
+- Archived chats paginate five at a time with "Show more"; the counter resets when the workspace collapses.
 - Add workspace through the native folder chooser (desktop bridge or `pickDirectory` in the browser).
 - New chat in a workspace: the "+" control in its header and a menu item open a blank chat in that workspace (the draft can be reused).
 - Approval banner: allow once / reject without opening the chat.

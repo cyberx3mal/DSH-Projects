@@ -280,6 +280,17 @@ const ctx = {
       return 'C:\\projects\\picked'
     },
   },
+  get(name) {
+    if (name !== 'remote') return undefined
+    return {
+      session: {
+        openWorkspacePath: async request => {
+          workspaceCalls.push(['openPath', request.path, request.action])
+          return { ok: true }
+        },
+      },
+    }
+  },
 }
 
 /* ---------- load the bundle ---------- */
@@ -735,6 +746,17 @@ newChatButton.props.onClick({ stopPropagation: () => {}, preventDefault: () => {
 check(
   opened.workspaces.includes('ws-a') && opened.workspaces.length > openedWorkspacesBefore,
   'the new-chat control should open a blank chat in that workspace',
+)
+collectByClass(browserElement, 'dsb-wsMore')[0].props.onClick({ clientX: 20, clientY: 20 })
+const folderMenu = renderBrowser()
+const openFolderItem = collectByClass(folderMenu, 'dsb-menuItem').find(item => String(item.children[0]) === 'Открыть папку')
+check(openFolderItem !== undefined, 'the workspace menu should offer opening the folder')
+openFolderItem.props.onClick()
+await Promise.resolve()
+await Promise.resolve()
+check(
+  workspaceCalls.some(call => call[0] === 'openPath' && call[1] === 'C:\\projects\\alpha' && call[2] === 'open'),
+  'opening the folder should call the host open-path action',
 )
 collectByClass(browserElement, 'dsb-wsMore')[0].props.onClick({ clientX: 20, clientY: 20 })
 const menuRender = renderBrowser()
