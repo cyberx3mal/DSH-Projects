@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'projectsBoard'
     /** Build marker shown in Settings; keep equal to package.json's version. */
-    const PLUGIN_VERSION = '1.41.0'
+    const PLUGIN_VERSION = '1.42.0'
     const TICK_MS = 30000
     const MINUTE = 60000
     const HOUR = 3600000
@@ -2791,6 +2791,51 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * Keep one crashed render inside the panel instead of letting the slot
+     * abdicate to the native browser.
+     * @param Component - panel component to protect.
+     * @returns the guarded component, or the input when classes are unavailable.
+     */
+    function withPanelBoundary(Component) {
+      if (typeof React.Component !== 'function') return Component
+      class PanelBoundary extends React.Component {
+        constructor(props) {
+          super(props)
+          this.state = { error: null }
+        }
+
+        static getDerivedStateFromError(error) {
+          return { error: error }
+        }
+
+        componentDidCatch(error) {
+          console.error('[projects-board] panel crashed', error)
+        }
+
+        render() {
+          if (this.state.error !== null) {
+            const message = this.state.error !== undefined && this.state.error !== null && this.state.error.message !== undefined
+              ? String(this.state.error.message)
+              : String(this.state.error)
+            return h(
+              'div',
+              { className: 'dsb-crash' },
+              h('div', { className: 'dsb-crashTitle' }, 'Panel unavailable'),
+              h('div', { className: 'dsb-crashText' }, message),
+            )
+          }
+          return this.props.children
+        }
+      }
+      return function PanelOccupant(props) {
+        return h(PanelBoundary, null, h(Component, props))
+      }
+    }
+
+    /** Guarded occupant of the workspaces slot. */
+    const PanelOccupant = withPanelBoundary(WorkspaceBrowser)
+
     /* ------------------------------------------------------------------ *
      * Compact sidebar-foot widget
      * ------------------------------------------------------------------ */
@@ -3947,6 +3992,9 @@ window.__ModuleLoader__.load({
 .dsb-menuTitle{padding:6px 8px 3px;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:uppercase;letter-spacing:.04em;}
 .dsb-rename{flex:1;min-width:0;height:18px;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3);border-radius:4px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;padding:0 4px;}
 .dsb-browserError{margin:2px 3px;color:var(--dsw-alias-state-error-primary);font-size:10.5px;line-height:14px;}
+.dsb-crash{display:flex;flex-direction:column;gap:4px;padding:8px;}
+.dsb-crashTitle{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:16px;font-weight:600;}
+.dsb-crashText{color:var(--dsw-alias-label-secondary);font-size:11px;line-height:15px;word-break:break-word;}
 .dsb-hits{display:flex;flex-direction:column;gap:1px;margin-top:4px;padding-top:4px;border-top:.5px solid var(--dsw-alias-border-l1);}
 .dsb-hitsTitle{padding:0 4px 2px 18px;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:14px;text-transform:uppercase;letter-spacing:.04em;}
 .dsb-hitsHint{padding:0 4px 2px 18px;color:var(--dsw-alias-label-tertiary);font-size:10.5px;line-height:15px;}
@@ -4185,7 +4233,15 @@ window.__ModuleLoader__.load({
           if (sessionService !== undefined && sessionService !== null && typeof sessionService.rename === 'function') {
             actions.renameSession = (id, title) => sessionService.rename(id, title)
           }
-          const remote = typeof ctx.get === 'function' ? ctx.get('remote') : undefined
+      const remote = (() => {
+        if (typeof ctx.get !== 'function') return undefined
+        try {
+          return ctx.get('remote')
+        } catch (error) {
+          console.error('[projects-board] remote service', error)
+          return undefined
+        }
+      })()
           const remoteSession = remote === undefined || remote === null ? undefined : remote.session
           if (remoteSession !== undefined && remoteSession !== null && typeof remoteSession.openWorkspacePath === 'function') {
             actions.openPath = (path, action) => remoteSession.openWorkspacePath({ path, action })
@@ -4247,7 +4303,7 @@ window.__ModuleLoader__.load({
                 if (attempt.order !== undefined) options.order = attempt.order
                 try {
                   const before = readBrowserEntries()
-                  const candidate = ctx.slots.register(options, WorkspaceBrowser)
+                  const candidate = ctx.slots.register(options, PanelOccupant)
                   const after = readBrowserEntries()
                   const position = after.findIndex(entry => !before.includes(entry))
                   const active = position === 0
